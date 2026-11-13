@@ -264,3 +264,7 @@ EOF
 
 # Call the function with the parsed arguments
 setup_karpenter "$EKS_VERSION" "$KARPENTER_VERSION" "$CLUSTER_NAME" "$AWS_REGION"
+
+# double up the maximum length of a batch window (default is 10s)
+kubectl -n kube-system set env deployment/karpenter \
+  BATCH_MAX_DURATION=20s
