@@ -23,6 +23,7 @@ metadata:
     policies.kyverno.io/category: Scheduling
     policies.kyverno.io/severity: medium
     policies.kyverno.io/subject: Pod
+    pod-policies.kyverno.io/autogen-controllers: none   # mutate Pods only
     policies.kyverno.io/description: >-
       Pins all pods belonging to one EMR on EKS job to the same Availability Zone.
       The user-namespace job submitter carries an explicit zone nodeSelector, which
@@ -34,7 +35,8 @@ spec:
   admission: true
   background: false
   emitWarning: false
-  validationFailureAction: Audit
+  failurePolicy: Ignore          # a failed lookup must not block job pods
+  webhookTimeoutSeconds: 15      # adjustable from 10s to 30s to accommodate API calls and webhook latency grow with pod volumes
   rules:
     # ────────────────────────────────────────────────────────────────────────
     # Rule 1: INHERIT SUBMITTER ZONE
@@ -55,12 +57,9 @@ spec:
       match:
         any:
           - resources:
-              kinds:
-                - Pod
-              operations:
-                - CREATE
-              namespaces:
-                - "emr-*"
+              kinds: [Pod]
+              operations: [CREATE]
+              namespaces: ["emr-*"] # adjust to your namespaces
               selector:
                 matchExpressions:
                   - key: emr-containers.amazonaws.com/job.id
@@ -117,12 +116,9 @@ spec:
       match:
         any:
           - resources:
-              kinds:
-                - Pod
-              operations:
-                - CREATE
-              namespaces:
-                - "emr-*"
+              kinds: [Pod]
+              operations: [CREATE]
+              namespaces: ["emr-*"] # adjust to your namespaces
               selector:
                 matchExpressions:
                   - key: emr-containers.amazonaws.com/job.id
@@ -147,3 +143,4 @@ spec:
                         - key: kubernetes.io/metadata.name
                           operator: Exists
                     topologyKey: topology.kubernetes.io/zone
+                    
