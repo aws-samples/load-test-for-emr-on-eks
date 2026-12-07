@@ -1,0 +1,50 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: add-spark-toleration
+  annotations:
+    policies.kyverno.io/title: Add Spark Toleration and NodeSelector
+    policies.kyverno.io/description: >-
+      Routes pods to the node pool named by their namespace's compute/type label.
+      Pods that already set compute/type are left alone; existing tolerations are kept.
+    pod-policies.kyverno.io/autogen-controllers: none # mutate Pods only
+spec:
+  admission: true
+  background: false
+  rules:
+    - name: route-by-namespace-compute-type
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              operations: [CREATE]
+              namespaceSelector:
+                matchExpressions:
+                  - key: compute/type
+                    operator: In
+                    values: [cpu, cpu-enclave, gpu-g, gpu-p]
+      context:
+        - name: computeType
+          apiCall:
+            urlPath: /api/v1/namespaces/{{ request.namespace }}
+            jmesPath: metadata.labels."compute/type" || ''
+        - name: mergedTolerations
+          variable:
+            jmesPath: >-
+              [request.object.spec.tolerations || `[]`,
+               [{key: 'compute/type', operator: 'Equal', value: computeType, effect: 'NoSchedule'}]][]
+      preconditions:
+        all:
+          # Respect pods that already chose a nodepool
+          - key: '{{ request.object.spec.nodeSelector."compute/type" || '''' }}'
+            operator: Equals
+            value: ""
+          - key: "{{ computeType }}"
+            operator: NotEquals
+            value: ""
+      mutate:
+        patchStrategicMerge:
+          spec:
+            nodeSelector:
+              compute/type: "{{ computeType }}"   # map merge: other keys kept
+            tolerations: "{{ mergedTolerations }}" # existing + new, not replaced
