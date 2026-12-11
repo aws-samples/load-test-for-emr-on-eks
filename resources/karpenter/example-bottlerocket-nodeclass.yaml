@@ -1,0 +1,33 @@
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: bottlerocket-example
+spec:
+  amiFamily: Bottlerocket
+  amiSelectorTerms:
+    - alias: bottlerocket@latest
+  role: KarpenterNodeRole-<EKScluster>
+  subnetSelectorTerms:
+    - tags: { karpenter.sh/discovery: <EKScluster> }
+  securityGroupSelectorTerms:
+    - tags: { karpenter.sh/discovery: <EKScluster> }
+  blockDeviceMappings:
+    # Bottlerocket OS volume
+    - deviceName: /dev/xvda
+      ebs: { volumeSize: 4Gi, volumeType: gp3, encrypted: true, deleteOnTermination: true }
+    # Bottlerocket data volume (container images etc.)
+    - deviceName: /dev/xvdb
+      ebs: { volumeSize: 20Gi, volumeType: gp3, encrypted: true, deleteOnTermination: true }
+    # Two extra gp3 volumes for Spark scratch
+    - deviceName: /dev/xvdda
+      ebs: { volumeSize: 128Gi, volumeType: gp3, iops: 6000, throughput: 750, encrypted: true, deleteOnTermination: true }
+    - deviceName: /dev/xvddb
+      ebs: { volumeSize: 128Gi, volumeType: gp3, iops: 6000, throughput: 750, encrypted: true, deleteOnTermination: true }
+  userData: |
+    [settings.bootstrap-commands.ephemeral]
+    commands = [
+      ["apiclient", "ephemeral-storage", "init", "--prefer", "ephemeral-disk", "ebs-volume"],
+      ["apiclient", "ephemeral-storage", "bind"]
+    ]
+    essential = true
+    mode = "always"
